@@ -1,0 +1,29 @@
+# данные и артефакты — в репозиторий не кладём, скачиваются и пересобираются скриптами
+data/
+*.pq
+*.parquet
+*.npy
+*.npz
+*.pkl
+*.bin
+*.faiss
+catboost_info/
+
+# окружение
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# секреты
+.kaggle/
+kaggle.json
+access_token
+.env
+
+# служебное
+.tmp/
+kaggle/*/output/
+review/
+.DS_Store
+.vscode/
