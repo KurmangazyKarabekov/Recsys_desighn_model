@@ -23,7 +23,6 @@ access_token
 
 # служебное
 .tmp/
-kaggle/*/output/
 review/
 .DS_Store
 .vscode/

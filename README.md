@@ -1,27 +1,27 @@
 # hh-recsys
 
-Двухстадийная рекомендательная система на данных hh.ru: генерация кандидатов и ранжирование вакансий для соискателя. Учебный проект для подготовки к собеседованиям по рекомендательным системам и поиску.
+A two-stage recommender system on hh.ru data: candidate generation and ranking of job vacancies for job seekers. A study project for preparing for recommender systems and search interviews.
 
-## Задача
+## Task
 
-По истории действий пользователя за 1–14 ноября 2023 предсказать вакансии, с которыми он провзаимодействует в сессии на следующей неделе (15–21 ноября).
+Given a user's actions from November 1–14, 2023, predict the vacancies they will interact with in a session during the following week (November 15–21).
 
-## Данные
+## Data
 
-Kaggle-датасет [`kazahkshogun/hh-data`](https://www.kaggle.com/datasets/kazahkshogun/hh-data), 2,25 GB.
+The hh.ru dataset consists of four parquet files, 2.25 GB in total.
 
-| Файл | Строк | Содержимое |
+| File | Rows | Contents |
 |---|---|---|
-| `hh_recsys_train_hh.pq` | 3 463 064 сессии | 21,5 млн действий, 882 409 пользователей, 1 458 353 вакансии |
-| `hh_recsys_test_hh.pq` | 83 189 сессий | по одной сессии на пользователя |
-| `hh_recsys_vacancies.pq` | 2 734 129 вакансий | название, описание (HTML), навыки, зарплата, регион, занятость, график, опыт |
-| `hh_recsys_sample.pq` | 83 189 | пример формата предсказаний |
+| `hh_recsys_train_hh.pq` | 3,463,064 sessions | 21.5M actions, 882,409 users, 1,458,353 vacancies |
+| `hh_recsys_test_hh.pq` | 83,189 sessions | one session per user |
+| `hh_recsys_vacancies.pq` | 2,734,129 vacancies | title, description (HTML), skills, salary, region, employment type, schedule, experience |
+| `hh_recsys_sample.pq` | 83,189 | example of the prediction format |
 
-Одна строка train/test — сессия: `user_id`, `session_id` и три параллельных списка `vacancy_id`, `action_type`, `action_dt`.
+Each row of train/test is a session: `user_id`, `session_id`, and three parallel lists `vacancy_id`, `action_type`, `action_dt`.
 
-## Установка
+## Installation
 
-Нужен Python 3.10+.
+Requires Python 3.12+.
 
 ```bash
 python3 -m venv .venv
@@ -29,79 +29,65 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-PyTorch в `requirements.txt` не входит: он нужен только для эмбеддингов и нейросетевых моделей, версию подбирают под драйвер GPU.
+PyTorch is not in `requirements.txt`: it is only needed for embeddings and neural models, and the version depends on the GPU driver.
 
-## Загрузка данных
+## Data preparation
 
-1. Создайте токен на kaggle.com (Settings → API) и сохраните его в `~/.kaggle/access_token` с правами `600`.
-2. Скачайте датасет:
-
-```bash
-.venv/bin/kaggle datasets download kazahkshogun/hh-data -p data/full --unzip
-```
-
-3. Пересохраните файл вакансий в чистый parquet:
+1. Put the four dataset files into `data/full/`.
+2. Re-save the vacancies file as clean parquet:
 
 ```bash
 .venv/bin/python scripts/clean_vacancies.py data/full/hh_recsys_vacancies.pq data/prepared
 ```
 
-Шаг 3 обязателен: исходный `hh_recsys_vacancies.pq` записан не по спецификации parquet, и polars с pyarrow его не читают (см. «Известные проблемы»). На выходе два файла: `vacancies_meta.pq` (96 MB, всё кроме описаний) и `vacancies_text.pq` (1,7 GB, названия и описания).
+Step 2 is required: the original `hh_recsys_vacancies.pq` does not follow the parquet specification, so polars and pyarrow cannot read it. The script needs DuckDB 2.0 or newer and produces two files: `vacancies_meta.pq` (96 MB, everything except descriptions) and `vacancies_text.pq` (1.7 GB, titles and descriptions).
 
-## Сэмпл для слабой машины
+## Sample for a low-memory machine
 
-Если памяти меньше 8 GB, работайте на сэмпле — доле пользователей с полной историей:
+With less than 8 GB of RAM, work on a sample — a fraction of users with their full history:
 
 ```bash
 .venv/bin/python scripts/make_sample.py data/full data/sample 0.05
 ```
 
-Сэмпл 5%: 44 106 пользователей, 1,1 млн действий, 379 352 вакансии, 325 MB. Пересборка занимает около двух минут и 2 GB памяти. ALS и LightGBM-ранкер на нём обучаются на двух ядрах за минуту в пределах 1,5 GB.
+The 5% sample has 44,106 users, 1.1M actions, and 379,352 vacancies, and takes 325 MB. Building it takes about two minutes and 2 GB of memory. ALS and a LightGBM ranker train on it in about a minute on two cores within 1.5 GB.
 
-В тесте сэмпла всего 4 256 сессий, метрики на нём шумные. Гипотезы сравнивайте на holdout, вырезанном из train.
+The sample's test set has only 4,256 sessions, so metrics on it are noisy. Compare hypotheses on a holdout cut from train.
 
-## Структура
+## Structure
 
 ```
 scripts/
-  clean_vacancies.py   пересохранение файла вакансий в чистый parquet
-  make_sample.py       сборка сэмпла пользователей
-kaggle/
-  prep_vacancies/      Kaggle-ноутбук: чистые файлы вакансий как подключаемый вывод
-notebooks/             рабочие ноутбуки
-data/                  не в репозитории
-  full/                исходные файлы с Kaggle
-  prepared/            чистые файлы вакансий и производные таблицы
-  sample/              сэмпл
+  clean_vacancies.py   re-saves the vacancies file as clean parquet
+  make_sample.py       builds the user sample
+notebooks/             working notebooks
+data/                  not in the repository
+  full/                source dataset files
+  prepared/            clean vacancies files and derived tables
+  sample/              the sample
 ```
 
-## План
+## Plan
 
-1. Подготовка и EDA: длинный формат интеракций с числовыми id, разбор таргета и распределений.
-2. Валидация: временной сплит train, метрики recall@k, MRR, NDCG.
-3. Генерация кандидатов: популярное, co-occurrence, ALS / item2item, two-tower с ANN-поиском.
-4. Ранжирование: LightGBM / CatBoost ranker, сбор обучающей выборки без утечек.
+1. Preparation and EDA: long-format interactions with numeric ids, analysis of the target and distributions.
+2. Validation: time-based split of train; recall@k, MRR, NDCG.
+3. Candidate generation: popularity, co-occurrence, ALS / item2item, two-tower with ANN search.
+4. Ranking: LightGBM / CatBoost ranker, building the training set without leakage.
 
-## Запуск на общих и слабых машинах
+## Running on shared and low-memory machines
 
-**Общий сервер с GPU.** Ограничьте потоки и выберите свою карту до запуска Python или Jupyter:
+**Shared GPU server.** Limit threads and select your GPU before starting Python or Jupyter:
 
 ```bash
-export CUDA_VISIBLE_DEVICES=2      # номер своей карты
+export CUDA_VISIBLE_DEVICES=2      # index of your GPU
 export POLARS_MAX_THREADS=32
 export OMP_NUM_THREADS=32
-export OPENBLAS_NUM_THREADS=1      # требование implicit
+export OPENBLAS_NUM_THREADS=1      # required by implicit
 export DUCKDB_THREADS=32 DUCKDB_MEMORY=16GB
 ```
 
-**Машина, где нельзя занимать всю память.** Запускайте с жёстким лимитом — при превышении упадёт ваш процесс, а не соседние:
+**A machine where you must not use all the memory.** Run with a hard limit, so that your process fails instead of its neighbours when the limit is exceeded:
 
 ```bash
 systemd-run --user --scope -p MemoryMax=2500M -p MemorySwapMax=0 .venv/bin/jupyter lab
 ```
-
-## Известные проблемы
-
-- **Файл вакансий не читается.** `hh_recsys_vacancies.pq` содержит несколько dictionary-страниц в одном column chunk. pyarrow отвечает `Column cannot have more than one dictionary`, polars — `File out of specification`, DuckDB 1.3.2 падает с segfault. Читает только DuckDB 2.0 и новее; `scripts/clean_vacancies.py` проверяет версию.
-- **На Kaggle стоит DuckDB 1.3.2.** В ноутбуке падение выглядит как «Kernel Restarting». Либо включите Internet и обновите DuckDB с перезапуском ядра, либо подключите готовые файлы из вывода ноутбука `kazahkshogun/hh-prep-vacancies` (Add Input → Notebooks).
-- **Чтение с `/kaggle/input` медленное.** Датасет смонтирован по сети: train читается 446 секунд напрямую и 3,6 секунды после `shutil.copyfile` в `/tmp`.
